@@ -76,6 +76,24 @@ include 'views/layouts/header.php';
                                       rows="4"><?= e($book['description'] ?? '') ?></textarea>
                         </div>
 
+                        <div class="mb-3">
+                            <label for="cover_image" class="form-label">Обложка книги</label>
+                            <?php if (!empty($book['cover_image'])): ?>
+                                <div class="mb-2">
+                                    <img src="<?= COVERS_URL . e($book['cover_image']) ?>" 
+                                         alt="Обложка" 
+                                         class="img-thumbnail"
+                                         style="max-height: 150px;">
+                                    <div class="form-text">Текущая обложка</div>
+                                </div>
+                            <?php endif; ?>
+                            <input type="file" class="form-control" id="cover_image" name="cover_image" 
+                                   accept="image/jpeg,image/png,image/gif,image/webp">
+                            <div class="form-text">
+                                Разрешены форматы: JPG, PNG, GIF, WebP. Максимальный размер: 5MB. Оставьте пустым, чтобы оставить текущую обложку.
+                            </div>
+                        </div>
+
                         <div class="mb-4">
                             <div class="form-check">
                                 <input class="form-check-input" type="checkbox" id="published" name="published" value="1"
@@ -109,7 +127,7 @@ include 'views/layouts/header.php';
                     </h5>
                 </div>
                 <div class="card-body">
-                    <div id="story-editor" style="height: 500px;" data-content="<?= htmlspecialchars($book['content'] ?? '', ENT_QUOTES) ?>"></div>
+                    <div id="quill-editor" style="height: 500px;" data-content="<?= htmlspecialchars($book['content'] ?? '', ENT_QUOTES) ?>"></div>
                     <textarea name="content" id="content" style="display: none;"><?= htmlspecialchars($book['content'] ?? '', ENT_QUOTES) ?></textarea>
                 </div>
             </div>
@@ -181,6 +199,7 @@ include 'views/layouts/header.php';
     </form>
 
     <script src="<?= SITE_URL ?>/assets/js/editor.js"></script>
+    <script src="<?= SITE_URL ?>/assets/js/autosave.js"></script>
 
     <script>
         document.addEventListener('DOMContentLoaded', function() {

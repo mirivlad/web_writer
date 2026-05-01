@@ -16,7 +16,7 @@ function toggleStoryEditor() {
         if (!window.writerEditor) {
             const textarea = document.getElementById('content');
             if (textarea) {
-                window.writerEditor = new WriterEditor('#book-form', 'story-editor', 'content', true);
+                window.writerEditor = new WriterEditor('#book-form', 'quill-editor', 'content', false);
             }
         }
     } else {
@@ -109,11 +109,10 @@ class DialogueFormatter {
 }
 
 class WriterEditor {
-    constructor(formSelector = '#chapter-form', editorContainerId = 'quill-editor', textareaId = 'content', isShortStory = false) {
+    constructor(formSelector = '#chapter-form', editorContainerId = 'quill-editor', textareaId = 'content') {
         this.form = document.querySelector(formSelector);
         this.editorContainer = document.getElementById(editorContainerId);
         this.textarea = document.getElementById(textareaId);
-        this.isShortStory = isShortStory;
         this.isFullscreen = false;
         this.originalStyles = {};
         this.init();
@@ -122,31 +121,23 @@ class WriterEditor {
     init() {
         if (!this.editorContainer || !this.textarea || !this.form) return;
 
-        // Упрощённый тулбар для рассказов
-        const toolbarOptions = this.isShortStory
-            ? [
-                [{ 'header': [1, 2, 3, false] }],
-                ['bold', 'italic', 'underline'],
-                [{ 'list': 'ordered' }, { 'list': 'bullet' }],
-                ['link', 'blockquote', 'code-block'],
-                ['clean']
-            ]
-            : [
-                [{ 'header': [1, 2, 3, 4, 5, 6, false] }],
-                ['bold','italic','underline','strike'],
-                [{ 'align': [] }],
-                [{ 'color': [] }, { 'background': [] }], 
-                ['blockquote','code-block'],
-                [{ 'list': 'ordered' }, { 'list': 'bullet' }],
-                [{ 'script': 'sub'}, { 'script': 'super' }],
-                [{ 'indent': '-1'}, { 'indent': '+1' }],
-                ['dialogue', 'undodialogue'],
-                [{ 'size': ['small', false, 'large', 'huge'] }],
-                [{ 'font': [] }],
-                ['link','image','video'],
-                ['clean'],
-                ['fullscreen']
-            ];
+        // Полный тулбар (одинаковый для глав и рассказов)
+        const toolbarOptions = [
+            [{ 'header': [1, 2, 3, 4, 5, 6, false] }],
+            ['bold','italic','underline','strike'],
+            [{ 'align': [] }],
+            [{ 'color': [] }, { 'background': [] }], 
+            ['blockquote','code-block'],
+            [{ 'list': 'ordered' }, { 'list': 'bullet' }],
+            [{ 'script': 'sub'}, { 'script': 'super' }],
+            [{ 'indent': '-1'}, { 'indent': '+1' }],
+            ['dialogue', 'undodialogue'],
+            [{ 'size': ['small', false, 'large', 'huge'] }],
+            [{ 'font': [] }],
+            ['link','image','video'],
+            ['clean'],
+            ['fullscreen']
+        ];
 
         this.quill = new Quill(this.editorContainer, {
             theme: 'snow',
@@ -184,18 +175,16 @@ class WriterEditor {
                         }
                     }
                 }
-            }, // Упрощённый тулбар для рассказов
-            placeholder: this.isShortStory ? 'Напишите здесь ваш рассказ...' : 'Введите текст главы...'
+            },
+            placeholder: 'Введите текст главы...'
         });
 
-        this.dialogueFormatter = this.isShortStory ? null : new DialogueFormatter(this.quill);
+        this.dialogueFormatter = new DialogueFormatter(this.quill);
 
         const rawContent = this.editorContainer.dataset.content || '';
         if (rawContent.trim()) this.quill.root.innerHTML = rawContent.trim();
 
-        if (!this.isShortStory) {
-            setTimeout(() => this.formatExistingDialogues(), 100);
-        }
+        setTimeout(() => this.formatExistingDialogues(), 100);
 
         const sync = () => {
             let html = this.quill.root.innerHTML;
@@ -397,8 +386,6 @@ class WriterEditor {
     }
 
     addCustomButtonsToToolbar() {
-        if (this.isShortStory) return;
-
         const toolbar = this.quill.container.previousSibling;
         if (!toolbar) return;
 
@@ -426,16 +413,23 @@ class WriterEditor {
 }
 
 document.addEventListener('DOMContentLoaded', () => {
-    // Проверяем, это редактор рассказа или главы
-    const storyEditor = document.getElementById('story-editor');
-    const quillEditor = document.getElementById('quill-editor');
+    // Не создавать редактор на странице создания книги
+    if (window.location.href.includes('/books/create')) {
+        return;
+    }
     
-    if (storyEditor) {
-        const textarea = document.getElementById('story-content');
-        if (textarea) {
-            window.writerEditor = new WriterEditor('#book-form', 'story-editor', 'story-content', true);
+    const quillEditor = document.getElementById('quill-editor');
+    const content = document.getElementById('content');
+    
+    if (quillEditor && content && !window.writerEditor) {
+        // Проверяем ТОЛЬКО нужные формы
+        const bookForm = document.getElementById('book-form');
+        const chapterForm = document.getElementById('chapter-form');
+        
+        if (bookForm) {
+            window.writerEditor = new WriterEditor('#book-form', 'quill-editor', 'content');
+        } else if (chapterForm) {
+            window.writerEditor = new WriterEditor('#chapter-form', 'quill-editor', 'content');
         }
-    } else if (quillEditor) {
-        window.writerEditor = new WriterEditor();
     }
 });

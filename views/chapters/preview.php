@@ -44,6 +44,7 @@
         .chapter-content p {
             margin-bottom: 1em;
             text-align: justify;
+			text-indent: 2em;
         }
         .chapter-content code {
             background: var(--bs-light);

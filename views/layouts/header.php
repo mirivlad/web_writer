@@ -49,6 +49,9 @@ $available_themes = [
     <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/bootstrap-icons@1.10.0/font/bootstrap-icons.css">
     <link rel="stylesheet" href="<?= SITE_URL ?>/assets/css/style.css">
     <link href="<?= SITE_URL ?>/assets/css/quill.snow.css" rel="stylesheet">
+    <script src="<?= SITE_URL ?>/assets/js/quill.min.js"></script>
+    <script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.0/dist/js/bootstrap.bundle.min.js"></script>
+    <?php $GLOBALS['bootstrap_loaded'] = true; ?>
     <style>
         .navbar-brand { font-weight: 600; }
         .dropdown-menu { min-width: 200px; }

@@ -28,7 +28,11 @@ class Book {
         $sql = "
         SELECT b.*,
                 COUNT(c.id) as chapter_count,
-                COALESCE(SUM(c.word_count), 0) as total_words
+                COALESCE(
+                    CASE WHEN b.is_short_story = 1 
+                    THEN CHAR_LENGTH(b.content) - CHAR_LENGTH(REPLACE(b.content, ' ', '')) + 1
+                    ELSE COALESCE(SUM(c.word_count), 0) END, 0
+                ) as total_words
         FROM books b
         LEFT JOIN chapters c ON b.id = c.book_id
         WHERE b.user_id = ?
@@ -45,10 +49,12 @@ class Book {
     public function create($data) {
         $share_token = bin2hex(random_bytes(16));
         $published = isset($data['published']) ? (int)$data['published'] : 0;
-
+        $is_short_story = isset($data['is_short_story']) ? (int)$data['is_short_story'] : 0;
+        $content = $is_short_story ? ($data['content'] ?? null) : null;
+        
         $stmt = $this->pdo->prepare("
-            INSERT INTO books (title, description, genre, user_id, series_id, sort_order_in_series, share_token, published)
-            VALUES (?, ?, ?, ?, ?, ?, ?, ?)
+            INSERT INTO books (title, description, genre, user_id, series_id, sort_order_in_series, share_token, published, is_short_story, content)
+            VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
         ");
         return $stmt->execute([
             $data['title'],
@@ -58,12 +64,16 @@ class Book {
             $data['series_id'] ?? null,
             $data['sort_order_in_series'] ?? null,
             $share_token,
-            $published
+            $published,
+            $is_short_story,
+            $content
         ]);
     }
     
     public function update($id, $data) {
         $published = isset($data['published']) ? (int)$data['published'] : 0;
+        $is_short_story = isset($data['is_short_story']) ? (int)$data['is_short_story'] : 0;
+        $content = $is_short_story ? ($data['content'] ?? null) : null;
 
         // Преобразуем пустые строки в NULL для integer полей
         $series_id = !empty($data['series_id']) ? (int)$data['series_id'] : null;
@@ -71,7 +81,7 @@ class Book {
 
         $stmt = $this->pdo->prepare("
             UPDATE books
-            SET title = ?, description = ?, genre = ?, series_id = ?, sort_order_in_series = ?, published = ?
+            SET title = ?, description = ?, genre = ?, series_id = ?, sort_order_in_series = ?, published = ?, is_short_story = ?, content = ?
             WHERE id = ? AND user_id = ?
         ");
         return $stmt->execute([
@@ -81,6 +91,8 @@ class Book {
             $series_id,  // Теперь это либо integer, либо NULL
             $sort_order_in_series,  // Теперь это либо integer, либо NULL
             $published,
+            $is_short_story,
+            $content,
             $id,
             $data['user_id']
         ]);
@@ -200,16 +212,16 @@ class Book {
     public function getBookStats($book_id, $only_published_chapters = false) {
         $sql = "
             SELECT 
-                COUNT(c.id) as chapter_count,
-                COALESCE(SUM(c.word_count), 0) as total_words
+                b.is_short_story,
+                (SELECT COUNT(*) FROM chapters c WHERE c.book_id = b.id " . ($only_published_chapters ? "AND c.status = 'published'" : "") . ") as chapter_count,
+                CASE 
+                    WHEN b.is_short_story = 1 AND b.content IS NOT NULL THEN CHAR_LENGTH(b.content) - CHAR_LENGTH(REPLACE(b.content, ' ', '')) + 1
+                    WHEN b.is_short_story = 0 THEN (SELECT COALESCE(SUM(word_count), 0) FROM chapters WHERE book_id = b.id " . ($only_published_chapters ? "AND status = 'published'" : "") . ")
+                    ELSE 0
+                END as total_words
             FROM books b
-            LEFT JOIN chapters c ON b.id = c.book_id
             WHERE b.id = ?
         ";
-        
-        if ($only_published_chapters) {
-            $sql .= " AND c.status = 'published'";
-        }
         
         $stmt = $this->pdo->prepare($sql);
         $stmt->execute([$book_id]);

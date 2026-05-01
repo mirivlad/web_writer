@@ -117,16 +117,21 @@ include 'views/layouts/header.php';
                                     
                                     <div class="d-flex justify-content-between align-items-center">
                                         <small class="text-muted">
-                                            Глав: <?= $book['chapter_count'] ?? 0 ?> | 
-                                            Слов: <?= $book['total_words'] ?? 0 ?>
+                                            <?php if (!empty($book['is_short_story'])): ?>
+                                                (рассказ) | <?= number_format($book['total_words'] ?? 0) ?> слов
+                                            <?php else: ?>
+                                                Глав: <?= $book['chapter_count'] ?? 0 ?> | <?= number_format($book['total_words'] ?? 0) ?> слов
+                                            <?php endif; ?>
                                         </small>
                                         <div class="btn-group btn-group-sm">
                                             <a href="<?= SITE_URL ?>/books/<?= $book['id'] ?>/edit" class="btn btn-outline-primary btn-sm">
                                                 <i class="bi bi-pencil"></i>
                                             </a>
-                                            <a href="<?= SITE_URL ?>/books/<?= $book['id'] ?>/chapters" class="btn btn-outline-secondary btn-sm">
-                                                <i class="bi bi-file-text"></i>
-                                            </a>
+                                            <?php if (empty($book['is_short_story'])): ?>
+                                                <a href="<?= SITE_URL ?>/books/<?= $book['id'] ?>/chapters" class="btn btn-outline-secondary btn-sm">
+                                                    <i class="bi bi-file-text"></i>
+                                                </a>
+                                            <?php endif; ?>
                                         </div>
                                     </div>
                                 </div>

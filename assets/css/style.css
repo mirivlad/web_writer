@@ -43,3 +43,6 @@
 .writer-editor-container.fullscreen {
     transition: all 0.3s ease;
 }
+.ql-editor p {
+	text-indent: 2em;	
+}

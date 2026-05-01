@@ -8,16 +8,21 @@ class Series {
         $this->pdo = $pdo;
     }
     
-    public function findById($id) {
+public function findById($id) {
         $stmt = $this->pdo->prepare("
             SELECT s.*, 
                    COUNT(b.id) as book_count,
-                   COALESCE((
-                       SELECT SUM(c.word_count) 
-                       FROM chapters c 
-                       JOIN books b2 ON c.book_id = b2.id 
+                   (
+                       SELECT COALESCE(SUM(
+                           CASE 
+                               WHEN b2.is_short_story = 1 
+                               THEN CHAR_LENGTH(b2.content) - CHAR_LENGTH(REPLACE(b2.content, ' ', '')) + 1
+                               ELSE (SELECT COALESCE(SUM(word_count), 0) FROM chapters WHERE book_id = b2.id)
+                           END
+                       ), 0)
+                       FROM books b2 
                        WHERE b2.series_id = s.id AND b2.published = 1
-                   ), 0) as total_words
+                   ) as total_words
             FROM series s 
             LEFT JOIN books b ON s.id = b.series_id AND b.published = 1
             WHERE s.id = ?
@@ -32,11 +37,12 @@ class Series {
             $sql = "
                 SELECT s.*, 
                        COUNT(b.id) as book_count,
-                       COALESCE((
-                           SELECT SUM(c.word_count) 
-                           FROM chapters c 
-                           JOIN books b2 ON c.book_id = b2.id 
-                           WHERE b2.series_id = s.id AND b2.user_id = ?
+                       COALESCE(SUM(
+                           CASE 
+                               WHEN b.is_short_story = 1 
+                               THEN CHAR_LENGTH(b.content) - CHAR_LENGTH(REPLACE(b.content, ' ', '')) + 1
+                               ELSE (SELECT COALESCE(SUM(word_count), 0) FROM chapters WHERE book_id = b.id)
+                           END
                        ), 0) as total_words
                 FROM series s 
                 LEFT JOIN books b ON s.id = b.series_id
@@ -45,7 +51,7 @@ class Series {
                 ORDER BY s.created_at DESC
             ";
             $stmt = $this->pdo->prepare($sql);
-            $stmt->execute([$user_id, $user_id]);
+            $stmt->execute([$user_id]);
         } else {
             $sql = "SELECT * FROM series WHERE user_id = ? ORDER BY created_at DESC";
             $stmt = $this->pdo->prepare($sql);
@@ -128,8 +134,14 @@ class Series {
         $sql = "
             SELECT 
                 COUNT(b.id) as book_count,
-                COALESCE(SUM(stats.chapter_count), 0) as chapter_count,
-                COALESCE(SUM(stats.total_words), 0) as total_words
+                COALESCE(SUM(
+                    CASE WHEN b.is_short_story = 1 THEN 0 ELSE stats.chapter_count END
+                ), 0) as chapter_count,
+                COALESCE(SUM(
+                    CASE WHEN b.is_short_story = 1 
+                    THEN CHAR_LENGTH(b.content) - CHAR_LENGTH(REPLACE(b.content, ' ', '')) + 1
+                    ELSE COALESCE(stats.total_words, 0) END
+                ), 0) as total_words
             FROM series s
             LEFT JOIN books b ON s.id = b.series_id
             LEFT JOIN (

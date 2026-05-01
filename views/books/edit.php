@@ -18,16 +18,19 @@ include 'views/layouts/header.php';
         </div>
     <?php endif; ?>
 
-    <div class="row">
-        <div class="col-lg-8">
-            <div class="card mb-4">
-                <div class="card-header">
-                    <h5 class="card-title mb-0">Основная информация</h5>
-                </div>
-                <div class="card-body">
-                    <form method="post" enctype="multipart/form-data">
-                        <input type="hidden" name="csrf_token" value="<?= generate_csrf_token() ?>">
-                        
+    <form method="post" enctype="multipart/form-data" id="book-form">
+        <input type="hidden" name="csrf_token" value="<?= generate_csrf_token() ?>">
+        
+        <!-- Аккордеон для основной информации (свернут) -->
+        <div class="accordion mb-4" id="bookInfoAccordion">
+            <div class="accordion-item">
+                <h2 class="accordion-header">
+                    <button class="accordion-button collapsed" type="button" data-bs-toggle="collapse" data-bs-target="#bookInfoCollapse">
+                        <i class="bi bi-info-circle me-2"></i> Основная информация
+                    </button>
+                </h2>
+                <div id="bookInfoCollapse" class="accordion-collapse collapse" data-bs-parent="#bookInfoAccordion">
+                    <div class="accordion-body">
                         <div class="mb-3">
                             <label for="title" class="form-label">Название книги *</label>
                             <input type="text" class="form-control" id="title" name="title" 
@@ -83,14 +86,38 @@ include 'views/layouts/header.php';
                             </div>
                         </div>
 
-                        <button type="submit" class="btn btn-primary">
-                            <i class="bi bi-check-circle"></i> Сохранить изменения
-                        </button>
-                    </form>
+                        <div class="mb-4">
+                            <div class="form-check">
+                                <input class="form-check-input" type="checkbox" id="is_short_story" name="is_short_story" value="1"
+                                    <?= !empty($book['is_short_story']) ? 'checked' : '' ?> onchange="toggleStoryEditor()">
+                                <label class="form-check-label" for="is_short_story">
+                                    Это рассказ (без разбивки на главы)
+                                </label>
+                            </div>
+                        </div>
+                    </div>
                 </div>
             </div>
+        </div>
 
-            <div class="card mb-4">
+        <!-- Редактор рассказа (всегда видимый) -->
+        <div class="mb-4" id="story-editor-card" style="display: <?= !empty($book['is_short_story']) ? 'block' : 'none' ?>">
+            <div class="card">
+                <div class="card-header bg-success bg-opacity-10">
+                    <h5 class="card-title mb-0 text-success">
+                        <i class="bi bi-book me-2"></i>Содержание рассказа
+                    </h5>
+                </div>
+                <div class="card-body">
+                    <div id="story-editor" style="height: 500px;" data-content="<?= htmlspecialchars($book['content'] ?? '', ENT_QUOTES) ?>"></div>
+                    <textarea name="content" id="content" style="display: none;"><?= htmlspecialchars($book['content'] ?? '', ENT_QUOTES) ?></textarea>
+                </div>
+            </div>
+        </div>
+
+        <!-- Главы книги (всегда видимые) -->
+        <div class="mb-4" id="chapters-card" style="display: <?= !empty($book['is_short_story']) ? 'none' : 'block' ?>">
+            <div class="card">
                 <div class="card-header">
                     <h5 class="card-title mb-0">Главы книги</h5>
                 </div>
@@ -145,136 +172,22 @@ include 'views/layouts/header.php';
             </div>
         </div>
 
-        <div class="col-lg-4">
-            <div class="card mb-4">
-                <div class="card-header">
-                    <h5 class="card-title mb-0">Обложка книги</h5>
-                </div>
-                <div class="card-body">
-                    <?php if (!empty($book['cover_image'])): ?>
-                        <div class="text-center mb-3">
-                            <img src="<?= COVERS_URL . e($book['cover_image']) ?>" 
-                                 alt="Обложка" 
-                                 class="img-fluid rounded" 
-                                 style="max-height: 200px;">
-                        </div>
-                        <div class="form-check mb-3">
-                            <input class="form-check-input" type="checkbox" name="delete_cover" value="1" id="delete_cover">
-                            <label class="form-check-label" for="delete_cover">
-                                Удалить обложку
-                            </label>
-                        </div>
-                    <?php endif; ?>
-                    
-                    <div class="mb-3">
-                        <label for="cover_image" class="form-label">Загрузить новую обложку</label>
-                        <input type="file" class="form-control" id="cover_image" name="cover_image" 
-                               accept="image/jpeg, image/png, image/gif, image/webp">
-                        <div class="form-text">
-                            Разрешены: JPG, PNG, GIF, WebP. Максимальный размер: 5MB.
-                        </div>
-                    </div>
-                    
-                    <?php if (!empty($cover_error)): ?>
-                        <div class="alert alert-danger">
-                            <i class="bi bi-exclamation-triangle"></i> <?= e($cover_error) ?>
-                        </div>
-                    <?php endif; ?>
-                </div>
-            </div>
-
-            <div class="card mb-4">
-                <div class="card-header">
-                    <h5 class="card-title mb-0">Публичная ссылка</h5>
-                </div>
-                <div class="card-body">
-                    <div class="input-group mb-2">
-                        <input type="text" 
-                               id="share-link" 
-                               value="<?= e(SITE_URL . '/book/' . $book['share_token']) ?>" 
-                               readonly 
-                               class="form-control">
-                        <button type="button" onclick="copyShareLink()" class="btn btn-outline-secondary">
-                            <i class="bi bi-clipboard"></i>
-                        </button>
-                    </div>
-                    <form method="post" action="<?= SITE_URL ?>/books/<?= $book['id'] ?>/regenerate-token" class="d-inline">
-                        <input type="hidden" name="csrf_token" value="<?= generate_csrf_token() ?>">
-                        <button type="submit" class="btn btn-outline-warning btn-sm" onclick="return confirm('Создать новую ссылку? Старая ссылка перестанет работать.')">
-                            <i class="bi bi-arrow-repeat"></i> Обновить ссылку
-                        </button>
-                    </form>
-                    <div class="form-text">
-                        В публичном просмотре отображаются только опубликованные главы
-                    </div>
-                </div>
-            </div>
-
-            <div class="card mb-4">
-                <div class="card-header">
-                    <h5 class="card-title mb-0">Экспорт книги</h5>
-                </div>
-                <div class="card-body">
-                    <div class="d-grid gap-2">
-                        <a href="<?= SITE_URL ?>/export/<?= $book['id'] ?>/pdf" class="btn btn-outline-danger" target="_blank">
-                            <i class="bi bi-file-pdf"></i> PDF
-                        </a>
-                        <a href="<?= SITE_URL ?>/export/<?= $book['id'] ?>/docx" class="btn btn-outline-primary" target="_blank">
-                            <i class="bi bi-file-word"></i> DOCX
-                        </a>
-                        <a href="<?= SITE_URL ?>/export/<?= $book['id'] ?>/html" class="btn btn-outline-success" target="_blank">
-                            <i class="bi bi-file-code"></i> HTML
-                        </a>
-                        <a href="<?= SITE_URL ?>/export/<?= $book['id'] ?>/txt" class="btn btn-outline-secondary" target="_blank">
-                            <i class="bi bi-file-text"></i> TXT
-                        </a>
-                    </div>
-                    <div class="form-text mt-2">
-                        Экспортируются все главы книги (включая черновики)
-                    </div>
-                </div>
-            </div>
-
-            <div class="card border-danger">
-                <div class="card-header bg-danger text-white">
-                    <h5 class="card-title mb-0">Опасная зона</h5>
-                </div>
-                <div class="card-body">
-                    <p class="card-text small text-muted">
-                        Удаление книги приведет к удалению всех глав и обложки. Это действие нельзя отменить.
-                    </p>
-                    <form method="post" action="<?= SITE_URL ?>/books/<?= $book['id'] ?>/delete" 
-                          onsubmit="return confirm('Вы уверены, что хотите удалить книгу «<?= e($book['title']) ?>»? Все главы также будут удалены.');">
-                        <input type="hidden" name="csrf_token" value="<?= generate_csrf_token() ?>">
-                        <button type="submit" class="btn btn-danger w-100">
-                            <i class="bi bi-trash"></i> Удалить книгу
-                        </button>
-                    </form>
-                </div>
-            </div>
+        <!-- Кнопка сохранения -->
+        <div class="mb-4">
+            <button type="submit" class="btn btn-primary btn-lg">
+                <i class="bi bi-check-circle"></i> Сохранить изменения
+            </button>
         </div>
-    </div>
+    </form>
+
+    <script src="<?= SITE_URL ?>/assets/js/editor.js"></script>
+
+    <script>
+        document.addEventListener('DOMContentLoaded', function() {
+            const checkbox = document.getElementById('is_short_story');
+            if (checkbox && checkbox.checked) {
+                toggleStoryEditor();
+            }
+        });
+    </script>
 </div>
-
-<script>
-function copyShareLink() {
-    const shareLink = document.getElementById('share-link');
-    shareLink.select();
-    document.execCommand('copy');
-    
-    // Показать уведомление
-    const button = event.target;
-    const originalHTML = button.innerHTML;
-    button.innerHTML = '<i class="bi bi-check"></i>';
-    button.classList.remove('btn-outline-secondary');
-    button.classList.add('btn-success');
-    
-    setTimeout(() => {
-        button.innerHTML = originalHTML;
-        button.classList.remove('btn-success');
-        button.classList.add('btn-outline-secondary');
-    }, 2000);
-}
-</script>
-
-<?php include 'views/layouts/footer.php'; ?>

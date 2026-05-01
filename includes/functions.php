@@ -352,4 +352,25 @@ function deleteUserAvatar($user_id) {
     
     return true;
 }
+
+function checkRateLimit($pdo, $ip, $max_attempts = 5, $timeframe = 60) {
+    $stmt = $pdo->prepare("
+        SELECT COUNT(*) FROM login_attempts 
+        WHERE ip_address = ? AND attempted_at > NOW() - INTERVAL ? SECOND
+    ");
+    $stmt->execute([$ip, $timeframe]);
+    $count = $stmt->fetchColumn();
+    
+    return $count < $max_attempts;
+}
+
+function logLoginAttempt($pdo, $ip, $username) {
+    $stmt = $pdo->prepare("INSERT INTO login_attempts (ip_address, username) VALUES (?, ?)");
+    return $stmt->execute([$ip, $username]);
+}
+
+function clearLoginAttempts($pdo, $ip) {
+    $stmt = $pdo->prepare("DELETE FROM login_attempts WHERE ip_address = ?");
+    return $stmt->execute([$ip]);
+}
 ?>

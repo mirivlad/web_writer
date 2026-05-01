@@ -49,6 +49,11 @@ include 'views/layouts/header.php';
                                 <div class="flex-grow-1">
                                     <div class="d-flex justify-content-between align-items-start">
                                         <h5 class="card-title mb-1">
+                                            <?php if (!empty($book['is_short_story'])): ?>
+                                                <i class="bi bi-file-text text-success me-1"></i>
+                                            <?php else: ?>
+                                                <i class="bi bi-book text-primary me-1"></i>
+                                            <?php endif; ?>
                                             <a href="<?= SITE_URL ?>/books/<?= $book['id'] ?>/edit" class="text-decoration-none">
                                                 <?= e($book['title']) ?>
                                             </a>
@@ -70,26 +75,38 @@ include 'views/layouts/header.php';
                             <?php endif; ?>
                             
                             <div class="row text-center mb-3">
-                                <div class="col-4">
-                                    <div class="border-end">
-                                        <div class="fw-bold text-primary"><?= $book['chapter_count'] ?? 0 ?></div>
-                                        <small class="text-muted">глав</small>
-                                    </div>
-                                </div>
-                                <div class="col-4">
-                                    <div class="border-end">
-                                        <div class="fw-bold text-success"><?= number_format($book['total_words'] ?? 0) ?></div>
-                                        <small class="text-muted">слов</small>
-                                    </div>
-                                </div>
-                                <div class="col-4">
-                                    <div>
-                                        <div class="fw-bold text-info">
-                                            <?= $book['chapter_count'] > 0 ? number_format(($book['total_words'] ?? 0) / $book['chapter_count']) : 0 ?>
+                                <?php if (!empty($book['is_short_story'])): ?>
+                                    <div class="col-6">
+                                        <div class="border-end">
+                                            <div class="fw-bold text-success"><?= number_format($book['total_words'] ?? 0) ?></div>
+                                            <small class="text-muted">слов</small>
                                         </div>
-                                        <small class="text-muted">слов/глава</small>
                                     </div>
-                                </div>
+                                    <div class="col-6">
+                                        <small class="text-success">(рассказ)</small>
+                                    </div>
+                                <?php else: ?>
+                                    <div class="col-4">
+                                        <div class="border-end">
+                                            <div class="fw-bold text-primary"><?= $book['chapter_count'] ?? 0 ?></div>
+                                            <small class="text-muted">глав</small>
+                                        </div>
+                                    </div>
+                                    <div class="col-4">
+                                        <div class="border-end">
+                                            <div class="fw-bold text-success"><?= number_format($book['total_words'] ?? 0) ?></div>
+                                            <small class="text-muted">слов</small>
+                                        </div>
+                                    </div>
+                                    <div class="col-4">
+                                        <div>
+                                            <div class="fw-bold text-info">
+                                                <?= $book['chapter_count'] > 0 ? number_format(($book['total_words'] ?? 0) / $book['chapter_count']) : 0 ?>
+                                            </div>
+                                            <small class="text-muted">слов/глава</small>
+                                        </div>
+                                    </div>
+                                <?php endif; ?>
                             </div>
                             
                             <div class="d-grid gap-2">
@@ -97,9 +114,11 @@ include 'views/layouts/header.php';
                                     <i class="bi bi-pencil"></i> Редактировать
                                 </a>
                                 <div class="btn-group" role="group">
-                                    <a href="<?= SITE_URL ?>/books/<?= $book['id'] ?>/chapters" class="btn btn-outline-secondary btn-sm">
-                                        <i class="bi bi-file-text"></i> Главы
-                                    </a>
+                                    <?php if (empty($book['is_short_story'])): ?>
+                                        <a href="<?= SITE_URL ?>/books/<?= $book['id'] ?>/chapters" class="btn btn-outline-secondary btn-sm">
+                                            <i class="bi bi-file-text"></i> Главы
+                                        </a>
+                                    <?php endif; ?>
                                     <a href="<?= SITE_URL ?>/book/<?= $book['share_token'] ?>" class="btn btn-outline-success btn-sm" target="_blank">
                                         <i class="bi bi-eye"></i> Просмотр
                                     </a>

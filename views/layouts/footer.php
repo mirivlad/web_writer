@@ -22,8 +22,9 @@
             </div>
         </div>
     </footer>
-    <script src="<?= SITE_URL ?>/assets/js/quill.js"></script>
+    <?php if (!isset($GLOBALS['bootstrap_loaded'])): ?>
     <script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.0/dist/js/bootstrap.bundle.min.js"></script>
+    <?php $GLOBALS['bootstrap_loaded'] = true; endif; ?>
     <script>
     // Функция для установки темы
     function setTheme(themeName) {

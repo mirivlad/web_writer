@@ -178,7 +178,6 @@ class ExportController extends BaseController {
         if (!$is_short_story) {
             $chapterLinks = [];
             if (!empty($chapters)) {
-        if (!empty($chapters)) {
             $pdf->SetFont('dejavusans', 'B', 14);
             $pdf->Cell(0, 10, 'Оглавление', 0, 1, 'C');
             $pdf->Ln(5);
@@ -227,6 +226,8 @@ class ExportController extends BaseController {
             $pdf->Ln(8);
         }
         
+        } // close chapter-only block
+
         // Футер с информацией
         $pdf->SetY(-25);
         $pdf->SetFont('dejavusans', 'I', 8);
@@ -350,6 +351,8 @@ class ExportController extends BaseController {
             }
         }
         
+        } // close chapter-only block
+
         // Футер
         $section->addTextBreak(2);
         $section->addText('Экспортировано из ' . APP_NAME . ' - ' . date('d.m.Y H:i'), ['italic' => true, 'size' => 9]);

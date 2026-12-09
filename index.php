@@ -15,40 +15,39 @@ if ($basePath && strpos($requestPath, $basePath) === 0) {
 // Убираем ведущий слеш
 $requestPath = ltrim($requestPath, '/');
 
-// Проверяем, существует ли запрашиваемый файл
-$physicalPath = __DIR__ . '/' . $requestPath;
-if (pathinfo($physicalPath, PATHINFO_EXTENSION) != 'php') {
-    if (file_exists($physicalPath) && !is_dir($physicalPath) && !str_contains($physicalPath, '..')) {
-        // Определяем MIME-тип
-        $mimeTypes = [
-            'css' => 'text/css',
-            'js' => 'application/javascript',
-            'png' => 'image/png',
-            'jpg' => 'image/jpeg',
-            'jpeg' => 'image/jpeg',
-            'gif' => 'image/gif',
-            'webp' => 'image/webp',
-            'svg' => 'image/svg+xml',
-            'ico' => 'image/x-icon',
-            'json' => 'application/json',
-            'woff' => 'font/woff',
-            'woff2' => 'font/woff2',
-            'ttf' => 'font/ttf',
-            'eot' => 'application/vnd.ms-fontobject',
-        ];
-        
-        $extension = strtolower(pathinfo($physicalPath, PATHINFO_EXTENSION));
-        if (isset($mimeTypes[$extension])) {
-            header('Content-Type: ' . $mimeTypes[$extension]);
-        }
-        
-        // Запрещаем кэширование для разработки, в продакшене можно увеличить время
+// Only explicitly allowed static files can be served by the application.
+header('X-Content-Type-Options: nosniff');
+$mimeTypes = [
+    'css' => 'text/css', 'js' => 'application/javascript',
+    'png' => 'image/png', 'jpg' => 'image/jpeg', 'jpeg' => 'image/jpeg',
+    'gif' => 'image/gif', 'webp' => 'image/webp', 'svg' => 'image/svg+xml',
+    'ico' => 'image/x-icon', 'woff' => 'font/woff', 'woff2' => 'font/woff2',
+    'ttf' => 'font/ttf', 'eot' => 'application/vnd.ms-fontobject',
+    'json' => 'application/json'
+];
+$staticRoot = null;
+$extension = strtolower(pathinfo($requestPath, PATHINFO_EXTENSION));
+if (preg_match('~^uploads/(covers|avatars)/[a-zA-Z0-9_-]+\\.(jpg|jpeg|png|gif|webp)$~iD', $requestPath, $matches)) {
+    $staticRoot = $matches[1] === 'covers' ? COVERS_PATH : AVATARS_PATH;
+    $physicalPath = rtrim($staticRoot, '/') . '/' . basename($requestPath);
+} elseif (str_starts_with($requestPath, 'assets/') && isset($mimeTypes[$extension])) {
+    $staticRoot = __DIR__ . '/assets';
+    $physicalPath = __DIR__ . '/' . $requestPath;
+}
+if ($staticRoot !== null) {
+    $root = realpath($staticRoot);
+    $file = realpath($physicalPath);
+    if ($root !== false && $file !== false && str_starts_with($file, $root . DIRECTORY_SEPARATOR)
+        && is_file($file) && is_readable($file)) {
+        header('Content-Type: ' . $mimeTypes[$extension]);
         header('Cache-Control: public, max-age=3600');
-        
-        // Отправляем файл
-        readfile($physicalPath);
+        readfile($file);
         exit;
     }
+}
+if (str_starts_with($requestPath, 'uploads/') || str_starts_with($requestPath, 'assets/')) {
+    http_response_code(404);
+    exit;
 }
 // Простой роутер
 class Router {

@@ -670,6 +670,8 @@ class ExportController extends BaseController {
 			}
 		}
 		
+		} // close chapter-only block
+
 		$content .= "\n" . str_repeat("=", 144) . "\n";
 		$content .= "Экспортировано из " . APP_NAME . " - " . date('d.m.Y H:i') . "\n";
 		$content .= "Автор: " . $author_name . " | Всего глав: " . count($chapters) . " | Всего слов: " . array_sum(array_column($chapters, 'word_count')) . "\n";

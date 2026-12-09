@@ -80,257 +80,102 @@ function cleanFilename($filename) {
     return $filename;
 }
 
-function handleCoverUpload($file, $book_id) {
-    global $pdo;
-    
-    // Проверяем папку для загрузок
-    if (!file_exists(COVERS_PATH)) {
-        mkdir(COVERS_PATH, 0755, true);
+// Treat uploads as untrusted bytes. Never use a client-supplied filename.
+function storeWriterImage($file, $directory, $prefix, $maxBytes, $maxWidth, $maxHeight) {
+    $error = ['success' => false, 'error' => 'Не удалось обработать изображение'];
+    if (!is_array($file) || ($file['error'] ?? null) !== UPLOAD_ERR_OK ||
+        !is_string($file['tmp_name'] ?? null) || !is_uploaded_file($file['tmp_name'])) {
+        return $error;
     }
-    
-    $allowed_types = ['image/jpeg', 'image/jpg', 'image/png', 'image/gif', 'image/webp'];
-    $max_size = 5 * 1024 * 1024; // 5MB
-    
-    // Проверка типа файла
-    $finfo = finfo_open(FILEINFO_MIME_TYPE);
-    $mime_type = finfo_file($finfo, $file['tmp_name']);
-    finfo_close($finfo);
-    
-    if (!in_array($mime_type, $allowed_types)) {
-        return ['success' => false, 'error' => 'Разрешены только JPG, PNG, GIF и WebP изображения'];
+    $size = filesize($file['tmp_name']);
+    if ($size === false || $size < 1 || $size > $maxBytes) {
+        return ['success' => false, 'error' => 'Недопустимый размер файла'];
     }
-    
-    // Проверка размера
-    if ($file['size'] > $max_size) {
-        return ['success' => false, 'error' => 'Размер изображения не должен превышать 5MB'];
+    if (!extension_loaded('gd') || !extension_loaded('fileinfo')) {
+        error_log('Writer image upload requires GD and Fileinfo');
+        return $error;
     }
-    
-    // Проверка на ошибки загрузки
-    if ($file['error'] !== UPLOAD_ERR_OK) {
-        return ['success' => false, 'error' => 'Ошибка загрузки файла: ' . $file['error']];
+    $bytes = file_get_contents($file['tmp_name'], false, null, 0, $maxBytes + 1);
+    if ($bytes === false || strlen($bytes) !== $size) {
+        return $error;
     }
-    
-    // Генерация уникального имени файла
-    $extension = pathinfo($file['name'], PATHINFO_EXTENSION);
-    $filename = 'cover_' . $book_id . '_' . time() . '.' . $extension;
-    $file_path = COVERS_PATH . $filename;
-    
-    // Удаляем старую обложку если есть
-    $bookModel = new Book($pdo);
-    $bookModel->deleteCover($book_id);
-    
-    // Сохраняем новую обложку
-    if (move_uploaded_file($file['tmp_name'], $file_path)) {
-        // Оптимизируем изображение
-        optimizeImage($file_path);
+    $info = @getimagesizefromstring($bytes);
+    $mime = (new finfo(FILEINFO_MIME_TYPE))->buffer($bytes);
+    $allowed = [IMAGETYPE_JPEG => 'image/jpeg', IMAGETYPE_PNG => 'image/png',
+        IMAGETYPE_GIF => 'image/gif', IMAGETYPE_WEBP => 'image/webp'];
+    if (!$info || !isset($allowed[$info[2]]) || $mime !== $allowed[$info[2]]) {
+        return ['success' => false, 'error' => 'Разрешены только JPG, PNG, GIF и WebP'];
+    }
+    [$width, $height] = $info;
+    if ($width < 1 || $height < 1 || $width > 8000 || $height > 8000 ||
+        $width * $height > 12000000) {
+        return ['success' => false, 'error' => 'Слишком большое разрешение изображения'];
+    }
+    $source = @imagecreatefromstring($bytes);
+    unset($bytes);
+    if (!$source) {
+        return $error;
+    }
+    $scale = min(1, $maxWidth / $width, $maxHeight / $height);
+    $w = max(1, (int) round($width * $scale));
+    $h = max(1, (int) round($height * $scale));
+    $image = imagecreatetruecolor($w, $h);
+    if (!$image) {
+        return $error;
+    }
+    $jpeg = $info[2] === IMAGETYPE_JPEG;
+    if (!$jpeg) {
+        imagealphablending($image, false);
+        imagesavealpha($image, true);
+        imagefill($image, 0, 0, imagecolorallocatealpha($image, 0, 0, 0, 127));
+    }
+    if (!imagecopyresampled($image, $source, 0, 0, 0, 0, $w, $h, $width, $height)) {
+        return $error;
+    }
+    if (!is_dir($directory) && !mkdir($directory, 0750, true) && !is_dir($directory)) {
+        return $error;
+    }
+    $filename = $prefix . bin2hex(random_bytes(16)) . ($jpeg ? '.jpg' : '.png');
+    $path = rtrim($directory, DIRECTORY_SEPARATOR) . DIRECTORY_SEPARATOR . $filename;
+    $temp = tempnam($directory, 'image-');
+    if ($temp === false) {
+        return $error;
+    }
+    try {
+        $ok = $jpeg ? imagejpeg($image, $temp, 85) : imagepng($image, $temp, 6);
+        if (!$ok || filesize($temp) < 1 || !chmod($temp, 0640) || !rename($temp, $path)) {
+            return $error;
+        }
         return ['success' => true, 'filename' => $filename];
-    } else {
-        return ['success' => false, 'error' => 'Не удалось сохранить файл'];
+    } finally {
+        if (is_file($temp)) {
+            unlink($temp);
+        }
     }
 }
 
-function optimizeImage($file_path) {
-    list($width, $height, $type) = getimagesize($file_path);
-    
-    $max_width = 800;
-    $max_height = 1200;
-    
-    if ($width > $max_width || $height > $max_height) {
-        // Вычисляем новые размеры
-        $ratio = $width / $height;
-        if ($max_width / $max_height > $ratio) {
-            $new_width = $max_height * $ratio;
-            $new_height = $max_height;
-        } else {
-            $new_width = $max_width;
-            $new_height = $max_width / $ratio;
-        }
-        
-        // Создаем новое изображение
-        $new_image = imagecreatetruecolor($new_width, $new_height);
-        
-        // Загружаем исходное изображение в зависимости от типа
-        switch ($type) {
-            case IMAGETYPE_JPEG:
-                $source = imagecreatefromjpeg($file_path);
-                break;
-            case IMAGETYPE_PNG:
-                $source = imagecreatefrompng($file_path);
-                // Сохраняем прозрачность для PNG
-                imagecolortransparent($new_image, imagecolorallocatealpha($new_image, 0, 0, 0, 127));
-                imagealphablending($new_image, false);
-                imagesavealpha($new_image, true);
-                break;
-            case IMAGETYPE_GIF:
-                $source = imagecreatefromgif($file_path);
-                break;
-            default:
-                return; // Не поддерживаемый тип
-        }
-        
-        // Ресайз и сохраняем
-        imagecopyresampled($new_image, $source, 0, 0, 0, 0, $new_width, $new_height, $width, $height);
-        
-        switch ($type) {
-            case IMAGETYPE_JPEG:
-                imagejpeg($new_image, $file_path, 85);
-                break;
-            case IMAGETYPE_PNG:
-                imagepng($new_image, $file_path, 8);
-                break;
-            case IMAGETYPE_GIF:
-                imagegif($new_image, $file_path);
-                break;
-        }
-        
-        // Освобождаем память
-        imagedestroy($source);
-        imagedestroy($new_image);
+function handleCoverUpload($file, $book_id) {
+    global $pdo;
+    $result = storeWriterImage($file, COVERS_PATH, 'cover_' . (int)$book_id . '_', 5 * 1024 * 1024, 800, 1200);
+    if ($result['success']) {
+        $bookModel = new Book($pdo);
+        $bookModel->deleteCover($book_id);
     }
+    return $result;
 }
 
 function handleAvatarUpload($file, $user_id) {
     global $pdo;
-    
-    // Проверяем папку для загрузок
-    if (!file_exists(AVATARS_PATH)) {
-        mkdir(AVATARS_PATH, 0755, true);
-    }
-    
-    $allowed_types = ['image/jpeg', 'image/jpg', 'image/png', 'image/gif', 'image/webp'];
-    $max_size = 2 * 1024 * 1024; // 2MB
-    
-    // Проверка типа файла
-    $finfo = finfo_open(FILEINFO_MIME_TYPE);
-    $mime_type = finfo_file($finfo, $file['tmp_name']);
-    finfo_close($finfo);
-    
-    if (!in_array($mime_type, $allowed_types)) {
-        return ['success' => false, 'error' => 'Разрешены только JPG, PNG, GIF и WebP изображения'];
-    }
-    
-    // Проверка размера
-    if ($file['size'] > $max_size) {
-        return ['success' => false, 'error' => 'Размер изображения не должен превышать 2MB'];
-    }
-    
-    // Проверка на ошибки загрузки
-    if ($file['error'] !== UPLOAD_ERR_OK) {
-        return ['success' => false, 'error' => 'Ошибка загрузки файла: ' . $file['error']];
-    }
-    
-    // Проверка реального типа файла по содержимому
-    $allowed_signatures = [
-        'image/jpeg' => "\xFF\xD8\xFF",
-        'image/png'  => "\x89\x50\x4E\x47",
-        'image/gif'  => "GIF",
-        'image/webp' => "RIFF"
-    ];
-    
-    $file_content = file_get_contents($file['tmp_name']);
-    $signature = substr($file_content, 0, 4);
-    
-    $valid_signature = false;
-    foreach ($allowed_signatures as $type => $sig) {
-        if (strpos($signature, $sig) === 0) {
-            $valid_signature = true;
-            break;
+    $result = storeWriterImage($file, AVATARS_PATH, 'avatar_' . (int)$user_id . '_', 2 * 1024 * 1024, 200, 200);
+    if ($result['success']) {
+        $userModel = new User($pdo);
+        $user = $userModel->findById($user_id);
+        $old = $user['avatar'] ?? '';
+        if ($old !== '' && basename($old) === $old && is_file(AVATARS_PATH . $old)) {
+            unlink(AVATARS_PATH . $old);
         }
     }
-    
-    if (!$valid_signature) {
-        return ['success' => false, 'error' => 'Неверный формат изображения'];
-    }
-    
-    // Генерация уникального имени файла
-    $extension = pathinfo($file['name'], PATHINFO_EXTENSION);
-    $filename = 'avatar_' . $user_id . '_' . time() . '.' . $extension;
-    $file_path = AVATARS_PATH . $filename;
-    
-    // Удаляем старый аватар если есть
-    $userModel = new User($pdo);
-    $user = $userModel->findById($user_id);
-    if (!empty($user['avatar'])) {
-        $old_file_path = AVATARS_PATH . $user['avatar'];
-        if (file_exists($old_file_path)) {
-            unlink($old_file_path);
-        }
-    }
-    
-    // Сохраняем новую аватарку
-    if (move_uploaded_file($file['tmp_name'], $file_path)) {
-        // Оптимизируем изображение
-        optimizeAvatar($file_path);
-        return ['success' => true, 'filename' => $filename];
-    } else {
-        return ['success' => false, 'error' => 'Не удалось сохранить файл'];
-    }
-}
-
-function optimizeAvatar($file_path) {
-    // Оптимизация аватарки - ресайз до 200x200
-    list($width, $height, $type) = getimagesize($file_path);
-    
-    $max_size = 200;
-    
-    if ($width > $max_size || $height > $max_size) {
-        // Вычисляем новые размеры
-        $ratio = $width / $height;
-        if ($ratio > 1) {
-            $new_width = $max_size;
-            $new_height = $max_size / $ratio;
-        } else {
-            $new_width = $max_size * $ratio;
-            $new_height = $max_size;
-        }
-        
-        // Создаем новое изображение
-        $new_image = imagecreatetruecolor($new_width, $new_height);
-        
-        // Загружаем исходное изображение в зависимости от типа
-        switch ($type) {
-            case IMAGETYPE_JPEG:
-                $source = imagecreatefromjpeg($file_path);
-                break;
-            case IMAGETYPE_PNG:
-                $source = imagecreatefrompng($file_path);
-                // Сохраняем прозрачность для PNG
-                imagecolortransparent($new_image, imagecolorallocatealpha($new_image, 0, 0, 0, 127));
-                imagealphablending($new_image, false);
-                imagesavealpha($new_image, true);
-                break;
-            case IMAGETYPE_GIF:
-                $source = imagecreatefromgif($file_path);
-                break;
-            case IMAGETYPE_WEBP:
-                $source = imagecreatefromwebp($file_path);
-                break;
-            default:
-                return; // Не поддерживаемый тип
-        }
-        
-        // Ресайз и сохраняем
-        imagecopyresampled($new_image, $source, 0, 0, 0, 0, $new_width, $new_height, $width, $height);
-        
-        switch ($type) {
-            case IMAGETYPE_JPEG:
-                imagejpeg($new_image, $file_path, 85);
-                break;
-            case IMAGETYPE_PNG:
-                imagepng($new_image, $file_path, 8);
-                break;
-            case IMAGETYPE_GIF:
-                imagegif($new_image, $file_path);
-                break;
-            case IMAGETYPE_WEBP:
-                imagewebp($new_image, $file_path, 85);
-                break;
-        }
-        
-        // Освобождаем память
-        imagedestroy($source);
-        imagedestroy($new_image);
-    }
+    return $result;
 }
 
 function deleteUserAvatar($user_id) {

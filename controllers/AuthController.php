@@ -82,6 +82,11 @@ class AuthController extends BaseController {
     }
     
     public function register() {
+        $registrationMode = getenv('WRITER_REGISTRATION') ?: 'closed';
+        if (!in_array($registrationMode, ['approval', 'open'], true)) {
+            http_response_code(403);
+            exit('Регистрация закрыта');
+        }
         // Если пользователь уже авторизован, перенаправляем на dashboard
         if (is_logged_in()) {
             $this->redirect('/dashboard');
@@ -105,8 +110,8 @@ class AuthController extends BaseController {
                     $error = 'Имя пользователя и пароль обязательны';
                 } elseif ($password !== $password_confirm) {
                     $error = 'Пароли не совпадают';
-                } elseif (strlen($password) < 6) {
-                    $error = 'Пароль должен быть не менее 6 символов';
+                } elseif (strlen($password) < 12) {
+                    $error = 'Пароль должен быть не менее 12 символов';
                 } else {
                     $userModel = new User($this->pdo);
                     
@@ -121,11 +126,11 @@ class AuthController extends BaseController {
                             'password' => $password,
                             'email' => $email ?: null,
                             'display_name' => $display_name ?: $username,
-                            'is_active' => 1 // Авто-активация для простоты
+                            'is_active' => $registrationMode === 'open' ? 1 : 0
                         ];
                         
                         if ($userModel->create($data)) {
-                            $success = 'Регистрация успешна! Теперь вы можете войти в систему.';
+                            $success = $registrationMode === 'open' ? 'Регистрация успешна! Теперь вы можете войти в систему.' : 'Регистрация успешна! Ожидайте активации администратором.';
                             // Можно автоматически войти после регистрации
                             // $this->redirect('/login');
                         } else {

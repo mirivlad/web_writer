@@ -119,6 +119,7 @@ class AdminController extends BaseController {
     }
     
     public function toggleUserStatus($user_id) {
+        $this->requireAdmin();
         if ($_SERVER['REQUEST_METHOD'] !== 'POST' || !verify_csrf_token($_POST['csrf_token'] ?? '')) {
             $_SESSION['error'] = "Неверный метод запроса или токен безопасности";
             $this->redirect('/admin/users');
@@ -154,6 +155,7 @@ class AdminController extends BaseController {
     }
     
     public function deleteUser($user_id) {
+        $this->requireAdmin();
         if ($_SERVER['REQUEST_METHOD'] !== 'POST' || !verify_csrf_token($_POST['csrf_token'] ?? '')) {
             $_SESSION['error'] = "Неверный метод запроса или токен безопасности";
             $this->redirect('/admin/users');
@@ -189,6 +191,7 @@ class AdminController extends BaseController {
     }
     
     public function addUser() {
+        $this->requireAdmin();
         $error = '';
         $success = '';
         
@@ -211,8 +214,8 @@ class AdminController extends BaseController {
                     $error = 'Имя пользователя и пароль обязательны';
                 } elseif ($password !== $password_confirm) {
                     $error = 'Пароли не совпадают';
-                } elseif (strlen($password) < 6) {
-                    $error = 'Пароль должен быть не менее 6 символов';
+                } elseif (strlen($password) < 12) {
+                    $error = 'Пароль должен быть не менее 12 символов';
                 } else {
                     $userModel = new User($this->pdo);
                     if ($userModel->findByUsername($username)) {

@@ -1,0 +1,14 @@
+# Example server locations; adapt absolute paths, HTTPS and dedicated FPM socket.
+# Do not combine with a generic PHP handler or direct static-file location.
+root /srv/writer/public;
+client_max_body_size 6m;
+location = /index.php {
+    include fastcgi_params;
+    fastcgi_param SCRIPT_FILENAME /srv/writer/public/index.php;
+    fastcgi_pass unix:/run/php/writer.sock;
+}
+location ~* \.php(?:/|$) { return 404; }
+location ~ /\. { return 404; }
+location / {
+    rewrite ^ /index.php last;
+}

@@ -22,13 +22,17 @@ class BaseController {
         if (!is_logged_in()) {
             $this->redirect('/login');
         }
+        $stmt = $this->pdo->prepare('SELECT is_active FROM users WHERE id = ?');
+        $stmt->execute([$_SESSION['user_id']]);
+        if (!$stmt->fetchColumn()) {
+            $_SESSION = [];
+            session_destroy();
+            $this->redirect('/login');
+        }
     }
     
     protected function requireAdmin() {
-        if (!is_logged_in()) {
-            $this->redirect('/login');
-            return;
-        }
+        $this->requireLogin();
         
         global $pdo;
         $userModel = new User($pdo);

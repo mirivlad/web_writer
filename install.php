@@ -1,4 +1,11 @@
 <?php
+// Legacy web installer is disabled. Never expose database setup over HTTP.
+if (PHP_SAPI !== 'cli') {
+    http_response_code(404);
+    exit;
+}
+// Retain the old schema below for migration reference; not a supported installer.
+exit('Use an offline provisioning workflow.');
 // install.php - установщик приложения
 
 // Проверяем, не установлено ли приложение уже
